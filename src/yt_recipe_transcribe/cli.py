@@ -10,7 +10,13 @@ from dotenv import load_dotenv
 from .html_render import render_recipe_html
 from .models import Recipe
 from .server import serve_recipe
-from .transcript import extract_video_id, get_transcript, get_video_metadata
+from .transcript import (
+    detect_platform,
+    extract_video_id,
+    get_tiktok_content,
+    get_transcript,
+    get_video_metadata,
+)
 
 
 @click.group()
@@ -24,9 +30,9 @@ def main():
 @click.option("--lang", "-l", default="en", help="Transcript language code (e.g. en, es, fr).")
 @click.option("--output", "-o", default=None, help="Output JSON file path (default: prints to stdout).")
 def extract(url: str, lang: str, output: str | None):
-    """Extract transcript and metadata from a YouTube video."""
+    """Extract transcript and metadata from a YouTube or TikTok video."""
     try:
-        video_id = extract_video_id(url)
+        platform = detect_platform(url)
     except ValueError as e:
         click.echo(click.style(f"Error: {e}", fg="red"))
         sys.exit(1)
@@ -38,12 +44,21 @@ def extract(url: str, lang: str, output: str | None):
         click.echo(click.style(f"Error fetching video: {e}", fg="red"))
         sys.exit(1)
 
-    click.echo(f"Extracting transcript for: {metadata.get('title', video_id)}", err=True)
-    try:
-        transcript = get_transcript(video_id, lang=lang)
-    except ValueError as e:
-        click.echo(click.style(f"Error: {e}", fg="red"))
-        sys.exit(1)
+    click.echo(f"Extracting content for: {metadata.get('title', url)}", err=True)
+
+    if platform == "tiktok":
+        try:
+            transcript = get_tiktok_content(url)
+        except ValueError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"))
+            sys.exit(1)
+    else:
+        try:
+            video_id = extract_video_id(url)
+            transcript = get_transcript(video_id, lang=lang)
+        except ValueError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"))
+            sys.exit(1)
 
     data = {"metadata": metadata, "transcript": transcript, "lang": lang}
 
@@ -106,7 +121,7 @@ def auto(url: str, lang: str, port: int, host: str, output: str | None):
         sys.exit(1)
 
     try:
-        video_id = extract_video_id(url)
+        platform = detect_platform(url)
     except ValueError as e:
         click.echo(click.style(f"Error: {e}", fg="red"))
         sys.exit(1)
@@ -118,12 +133,21 @@ def auto(url: str, lang: str, port: int, host: str, output: str | None):
         click.echo(click.style(f"Error fetching video: {e}", fg="red"))
         sys.exit(1)
 
-    click.echo(f"Extracting transcript for: {metadata.get('title', video_id)}")
-    try:
-        transcript = get_transcript(video_id, lang=lang)
-    except ValueError as e:
-        click.echo(click.style(f"Error: {e}", fg="red"))
-        sys.exit(1)
+    click.echo(f"Extracting content for: {metadata.get('title', url)}")
+
+    if platform == "tiktok":
+        try:
+            transcript = get_tiktok_content(url)
+        except ValueError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"))
+            sys.exit(1)
+    else:
+        try:
+            video_id = extract_video_id(url)
+            transcript = get_transcript(video_id, lang=lang)
+        except ValueError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"))
+            sys.exit(1)
 
     click.echo("Sending to Claude for recipe extraction...")
     try:
